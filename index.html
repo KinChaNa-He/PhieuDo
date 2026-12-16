@@ -22,15 +22,18 @@
   <button id="btn-back" class="icon" aria-label="Quay lại" hidden>‹</button>
   <div id="title"><b>Phiếu đo</b><small id="subtitle"></small></div>
   <button id="btn-theme" class="icon" aria-label="Đổi giao diện sáng/tối">◐</button>
+  <button id="btn-pb" class="icon" aria-label="Bật/tắt Trình duyệt dự án" hidden>☰</button>
 </header>
+<aside id="pb" aria-label="Trình duyệt dự án"></aside>
+<div id="pb-backdrop"></div>
 <div id="banners"></div>
 <main id="view" tabindex="-1"></main>
 <nav id="nav" hidden>
-  <button data-go="tree">Danh sách</button>
-  <button data-go="v3d">3D</button>
-  <button data-go="check">Kiểm khép</button>
+  <button data-go="v3d">Mô hình 3D</button>
+  <button data-go="pb">Trình duyệt</button>
+  <button data-go="check">Sai số khép</button>
   <button data-go="progress">Tiến độ</button>
-  <button data-go="export">Xuất</button>
+  <button data-go="export">Xuất hồ sơ</button>
 </nav>
 <div id="sheet-backdrop" hidden></div>
 <section id="sheet" role="dialog" aria-modal="true" hidden></section>

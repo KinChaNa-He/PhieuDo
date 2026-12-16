@@ -52,6 +52,7 @@ export async function deleteProject(code) {
 }
 
 export const addFile = (f) => tx("files", "readwrite", (s) => req2p(s.add(f)));
+export const putFile = (f) => tx("files", "readwrite", (s) => req2p(s.put(f)));
 export const deleteFile = (id) => tx("files", "readwrite", (s) => req2p(s.delete(id)));
 export const listFiles = (code) => tx("files", "readonly", (s) => req2p(s.index("code").getAll(code)));
 

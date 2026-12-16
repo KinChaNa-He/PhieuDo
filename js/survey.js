@@ -1,7 +1,7 @@
-// Kiểm khép và tiến độ: bản JS của shared/survey.py (evaluate, large_deviations, progress).
+// Kiểm tra sai số khép và tiến độ: bản JS của shared/survey.py (evaluate, large_deviations, progress).
 // Phải cho cùng kết quả với bản Python; kiểm bằng khao-sat-phieu-do/tests/parity.mjs.
 
-export const STATUS = { todo: "Chưa đo", done: "Đã đo", hidden: "Bị che", large_dev: "Sai lệch lớn" };
+export const STATUS = { todo: "Chưa đo", done: "Đã đo", hidden: "Không tiếp cận được", large_dev: "Sai lệch lớn" };
 export const METHODS = { laser: "Laser", tape: "Thước dây", diagonal: "Đo chéo", derived: "Suy ra" };
 export const CONFIDENCE = { drawing: "bản vẽ", photo: "ảnh", measured: "đo cũ", derived: "suy ra", none: "chưa có" };
 export const MEASURED_STATUS = ["done", "large_dev"];
@@ -82,8 +82,181 @@ export function constraintDims(c) {
     case "rect_diagonal": return [c.a, c.b, c.diagonal];
     case "equal": return [...c.dims];
     case "circle": return [c.perimeter, c.diameter];
+    case "polygon": return [];  // cần data: dùng constraintDimsIn
     default: return [];
   }
+}
+
+
+// ---------------------------------------------------------------- đa giác (giống survey.py)
+
+export function polyLinks(geo) {
+  const vs = geo.vertices, n = vs.length;
+  const idx = Object.fromEntries(vs.map((v, i) => [v, i]));
+  const out = (geo.edges || []).slice(0, n).map((dim, i) => [i, (i + 1) % n, dim, vs[i] + vs[(i + 1) % n]]);
+  for (const dg of geo.diagonals || []) {
+    if (dg.from in idx && dg.to in idx) out.push([idx[dg.from], idx[dg.to], dg.dim, dg.from + dg.to]);
+  }
+  return out;
+}
+
+const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
+/** [pos | null, used, lỗi | null] — đỉnh 0 ở gốc, cạnh 0-1 dọc +X, ngược chiều kim đồng hồ. */
+export function solvePolygon(n, links, vals) {
+  const pos = new Array(n).fill(null);
+  const used = [];
+  const base = links.findIndex(([i, j], k) => ((i === 0 && j === 1) || (i === 1 && j === 0)) && vals[k] !== null && vals[k] !== undefined);
+  if (base < 0 || vals[base] <= 0) return [null, used, null];
+  pos[0] = [0, 0]; pos[1] = [vals[base], 0];
+  used.push(base);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (let v = 0; v < n; v++) {
+      if (pos[v] !== null) continue;
+      const cand = [];
+      links.forEach(([i, j], k) => {
+        if (vals[k] === null || vals[k] === undefined) return;
+        const o = i === v ? j : j === v ? i : null;
+        if (o !== null && pos[o] !== null) cand.push([o, k]);
+      });
+      cand.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const pick = [], seen = new Set();
+      for (const [o, k] of cand) if (!seen.has(o)) { seen.add(o); pick.push([o, k]); }
+      if (pick.length < 2) continue;
+      const [[p, kp], [q, kq]] = pick;
+      const P = pos[p], Q = pos[q];
+      const d = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
+      const rp = vals[kp], rq = vals[kq];
+      if (d <= 0) return [null, used, "hai đỉnh trùng nhau"];
+      const x = (rp * rp - rq * rq + d * d) / (2 * d);
+      const h2 = rp * rp - x * x;
+      if (h2 < 0) return [null, used, `tam giác dựng từ ${links[kp][3]} và ${links[kq][3]} không khép (tổng hai cạnh nhỏ hơn cạnh thứ ba)`];
+      const h = Math.sqrt(h2);
+      const ex = [(Q[0] - P[0]) / d, (Q[1] - P[1]) / d], ey = [-ex[1], ex[0]];
+      const c1 = [P[0] + x * ex[0] + h * ey[0], P[1] + x * ex[1] + h * ey[1]];
+      const c2 = [P[0] + x * ex[0] - h * ey[0], P[1] + x * ex[1] - h * ey[1]];
+      const area = (c) => {
+        const tri = [[p, P], [q, Q], [v, c]].sort((a, b) => a[0] - b[0]);
+        return cross(tri[0][1], tri[1][1], tri[2][1]);
+      };
+      pos[v] = area(c1) >= area(c2) ? c1 : c2;
+      used.push(kp, kq);
+      grew = true;
+      break;
+    }
+  }
+  if (pos.some((p) => p === null)) return [null, used, null];
+  return [pos, used, null];
+}
+
+export function polyAngles(pos) {
+  const n = pos.length;
+  return pos.map((b, i) => {
+    const a = pos[(i - 1 + n) % n], c = pos[(i + 1) % n];
+    const u = [a[0] - b[0], a[1] - b[1]], w = [c[0] - b[0], c[1] - b[1]];
+    const ang = (Math.atan2(w[0] * u[1] - w[1] * u[0], w[0] * u[0] + w[1] * u[1]) * 180) / Math.PI;
+    return ((ang % 360) + 360) % 360;
+  });
+}
+
+export const polyArea = (pos) => 0.5 * pos.reduce((s, p, i) => { const q = pos[(i - 1 + pos.length) % pos.length]; return s + q[0] * p[1] - p[0] * q[1]; }, 0);
+
+/** Điểm trung gian của cung qua P, Q với độ võng s (dương: bên phải hướng P->Q). */
+export function arcPoints(P, Q, s, segments = 8) {
+  const c = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
+  if (!s || c <= 0) return [];
+  const a = Math.min(Math.abs(s), c / 2);
+  const ux = (Q[0] - P[0]) / c, uy = (Q[1] - P[1]) / c, sg = s > 0 ? 1 : -1;
+  const nx = uy * sg, ny = -ux * sg;
+  const R = (c * c / 4 + a * a) / (2 * a);
+  const out = [];
+  for (let t = 1; t < segments; t++) {
+    const x = (c * t) / segments;
+    const h = Math.sqrt(Math.max(R * R - (x - c / 2) ** 2, 0)) - (R - a);
+    out.push([P[0] + ux * x + nx * h, P[1] + uy * x + ny * h]);
+  }
+  return out;
+}
+
+/** Đường bao theo crs: {outline, vertices: {A: [x, y]}, local} hoặc {why}. */
+export function polygonOutline(el, data, measuredOnly = false, segments = 8) {
+  const geo = el.geometry;
+  if (!geo) return { why: "không có geometry" };
+  const dims = Object.fromEntries(data.dimensions.map((d) => [d.dim_id, d]));
+  const links = polyLinks(geo);
+  const vals = links.map((k) => { const v = dims[k[2]] ? value(dims[k[2]], data, measuredOnly) : null; return v ? v[0] : null; });
+  const [pos, , err] = solvePolygon(geo.vertices.length, links, vals);
+  if (!pos) return { why: err || "chưa đủ số để dựng đa giác" };
+  const rot = ((geo.place.rotation_deg || 0) * Math.PI) / 180, cr = Math.cos(rot), sr = Math.sin(rot);
+  const W = pos.map(([x, y]) => [geo.place.x + x * cr - y * sr, geo.place.y + x * sr + y * cr]);
+  const vs = geo.vertices, n = W.length, out = [];
+  for (let i = 0; i < n; i++) {
+    out.push(W[i]);
+    const arc = (geo.arcs || {})[vs[i] + vs[(i + 1) % n]];
+    if (arc && dims[arc.sagitta]) {
+      const s = value(dims[arc.sagitta], data, measuredOnly);
+      if (s) out.push(...arcPoints(W[i], W[(i + 1) % n], arc.inward ? -s[0] : s[0], segments));
+    }
+  }
+  return { outline: out, vertices: Object.fromEntries(vs.map((v, i) => [v, W[i]])), local: pos };
+}
+
+function evalPolygon(c, data, dims, measuredOnly, r) {
+  const el = (data.elements || []).find((e) => e.id === c.element);
+  const geo = el && el.geometry;
+  if (!geo) { r.detail = `cấu kiện '${c.element}' không có geometry đa giác`; return; }
+  const vs = geo.vertices, n = vs.length, links = polyLinks(geo);
+  const got = links.map((k) => (dims[k[2]] ? value(dims[k[2]], data, measuredOnly) : null));
+  const missing = links.filter((_, k) => got[k] === null).map((k) => k[2]);
+  const vals = got.map((g) => (g ? g[0] : null));
+  const [pos, used, err] = solvePolygon(n, links, vals);
+  const present = got.filter(Boolean);
+  if (err) { Object.assign(r, { ok: false, basis: basis(present), detail: err + ": kiểm lại số" }); return; }
+  if (!pos) {
+    r.missing = missing;
+    if (!missing.length) r.detail = `chưa đủ cạnh/chéo để dựng hình: cần ${n} cạnh + ${n - 3} chéo chia tam giác`;
+    return;
+  }
+  const angles = polyAngles(pos);
+  r.angles = Object.fromEntries(vs.map((v, i) => [v, round(angles[i], 2)]));
+  const shape = vs.map((v, i) => `${v} ${angles[i].toFixed(2)}°`).join(", ") + `; diện tích ${(polyArea(pos) / 1e6).toFixed(2)} m²`;
+  const checks = links.map((_, k) => k).filter((k) => vals[k] !== null && !used.includes(k));
+  if (!checks.length) {
+    r.missing = missing;
+    r.detail = "dựng được hình nhưng chưa có số dư để kiểm khép (đo thêm một đường chéo); góc " + shape;
+    return;
+  }
+  const usedIdx = [...new Set(used)].sort((a, b) => a - b);
+  const predict = (k) => (...uv) => {
+    const v2 = [...vals];
+    usedIdx.forEach((i, t) => { v2[i] = uv[t]; });
+    const [p2, , e2] = solvePolygon(n, links, v2);
+    if (!p2 || e2) return null;
+    const [i, j] = links[k];
+    return Math.hypot(p2[i][0] - p2[j][0], p2[i][1] - p2[j][1]);
+  };
+  const rows = checks.map((k) => {
+    const [i, j] = links[k];
+    const pred = Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]);
+    const dev = vals[k] - pred;
+    let allowed = rss([got[k][1], spread(predict(k), usedIdx.map((u) => vals[u]), usedIdx.map((u) => got[u][1]))]);
+    if (num(c.tolerance)) allowed = c.tolerance;
+    return [k, pred, dev, allowed];
+  });
+  const score = (t) => (t[3] > 0 ? Math.abs(t[2]) / t[3] : Math.abs(t[2]) > 1e-9 ? Infinity : 0);
+  const worst = rows.reduce((a, b) => (score(b) > score(a) ? b : a));
+  Object.assign(r, { ok: rows.every((t) => Math.abs(t[2]) <= t[3] + 1e-9), deviation: round(worst[2], 1), allowed: round(worst[3], 1),
+    basis: basis(present), missing: [] });
+  r.detail = rows.map(([k, p]) => `${links[k][3]} tính từ tam giác hóa ${fmt(p)}, ghi ${fmt(vals[k])}`).join("; ") + "; góc " + shape;
+}
+
+/** Như constraintDims nhưng đọc được ràng buộc đa giác (dim nằm trong geometry của cấu kiện). */
+export function constraintDimsIn(c, data) {
+  if (c.type !== "polygon") return constraintDims(c);
+  const el = (data.elements || []).find((e) => e.id === c.element);
+  return el && el.geometry ? polyLinks(el.geometry).map((k) => k[2]) : [];
 }
 
 export function evaluate(data, measuredOnly = false) {
@@ -157,6 +330,9 @@ export function evaluate(data, measuredOnly = false) {
       dev = hi[0] - lo[0];
       allowed = rss([hi[1], lo[1]]);
       r.detail = `lớn nhất ${fmt(hi[0])}, nhỏ nhất ${fmt(lo[0])}`;
+    } else if (c.type === "polygon") {
+      evalPolygon(c, data, dims, measuredOnly, r);
+      continue;
     } else if (c.type === "circle") {
       const p = get(c.perimeter), d = get(c.diameter);
       used = [p, d];

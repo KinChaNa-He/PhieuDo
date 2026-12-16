@@ -1,54 +1,362 @@
 {
-  "description": "Mẫu 2D có tham số cho phiếu đo. Mỗi cấu kiện chọn một mẫu; element.params nối tên tham số -> dim_id. Tham số không bắt buộc thì cấu kiện được bỏ. Phiếu đo vẽ mẫu theo 'view' và đặt đường gióng theo tên tham số.",
-  "templates": {
-    "building": {"label": "Toàn khối", "view": "plan",
-      "params": {"length": {"label": "Dài tổng", "required": true}, "width": {"label": "Rộng tổng", "required": true},
-        "height": {"label": "Cao tổng"}, "diag_1": {"label": "Chéo 1"}, "diag_2": {"label": "Chéo 2"}}},
-    "room": {"label": "Phòng / khối", "view": "plan",
-      "params": {"ab": {"label": "Cạnh AB", "required": true}, "bc": {"label": "Cạnh BC", "required": true},
-        "cd": {"label": "Cạnh CD"}, "da": {"label": "Cạnh DA"}, "ac": {"label": "Chéo AC"}, "bd": {"label": "Chéo BD"},
-        "height": {"label": "Cao thông thủy"}, "tilt": {"label": "Độ nghiêng tường"}}},
-    "wall": {"label": "Tường", "view": "elevation",
-      "params": {"length": {"label": "Dài", "required": true}, "height": {"label": "Cao", "required": true},
-        "thickness": {"label": "Dày"}, "tilt": {"label": "Độ nghiêng"}}},
-    "column": {"label": "Cột", "view": "section+elevation",
-      "params": {"width": {"label": "Cạnh X"}, "depth": {"label": "Cạnh Y"}, "perimeter": {"label": "Chu vi"},
-        "diameter": {"label": "Đường kính"}, "height": {"label": "Cao", "required": true}, "base_height": {"label": "Cao chân tảng / đế"},
-        "tilt": {"label": "Độ nghiêng"}}},
-    "beam": {"label": "Dầm / xà", "view": "section+elevation",
-      "params": {"span": {"label": "Nhịp", "required": true}, "width": {"label": "Rộng"}, "height": {"label": "Cao tiết diện"},
-        "bottom_level": {"label": "Cao độ đáy"}}},
-    "slab": {"label": "Sàn", "view": "section",
-      "params": {"thickness": {"label": "Dày", "required": true}, "level": {"label": "Cao độ mặt"}}},
-    "door": {"label": "Cửa đi", "view": "elevation",
-      "params": {"width": {"label": "Rộng lỗ", "required": true}, "height": {"label": "Cao lỗ", "required": true},
-        "offset": {"label": "Cách mép tường"}, "sill": {"label": "Cao ngưỡng"}, "frame": {"label": "Bản khung"},
-        "arch_rise": {"label": "Cao vòm"}}},
-    "window": {"label": "Cửa sổ", "view": "elevation",
-      "params": {"width": {"label": "Rộng lỗ", "required": true}, "height": {"label": "Cao lỗ", "required": true},
-        "sill": {"label": "Cao bậu", "required": true}, "offset": {"label": "Cách mép tường"}, "frame": {"label": "Bản khung"},
-        "arch_rise": {"label": "Cao vòm"}}},
-    "stair": {"label": "Cầu thang", "view": "section",
-      "params": {"riser": {"label": "Cao bậc", "required": true}, "tread": {"label": "Rộng bậc", "required": true},
-        "count": {"label": "Số bậc", "required": true}, "width": {"label": "Rộng vế"}, "rise_total": {"label": "Chênh cốt"},
-        "run_total": {"label": "Dài vế"}, "landing": {"label": "Chiếu nghỉ"}}},
-    "molding": {"label": "Phào chỉ", "view": "profile",
-      "params": {"height": {"label": "Cao tổng", "required": true}, "projection": {"label": "Độ vươn", "required": true},
-        "level": {"label": "Cao độ chân phào"}, "length": {"label": "Dài"},
-        "step_1": {"label": "Gờ 1"}, "step_2": {"label": "Gờ 2"}, "step_3": {"label": "Gờ 3"}, "step_4": {"label": "Gờ 4"}}},
-    "balcony": {"label": "Ban công", "view": "plan+elevation",
-      "params": {"projection": {"label": "Độ vươn", "required": true}, "length": {"label": "Dài", "required": true},
-        "slab_thickness": {"label": "Dày bản"}, "rail_height": {"label": "Cao lan can"}, "level": {"label": "Cao độ sàn"}}},
-    "truss": {"label": "Bộ vì kèo", "view": "elevation",
-      "params": {"span": {"label": "Nhịp (cột cái - cột cái)", "required": true}, "rise": {"label": "Cao từ đầu cột tới nóc", "required": true},
-        "span_side": {"label": "Nhịp hiên (cột cái - cột quân)"}, "column_main_h": {"label": "Cao cột cái"},
-        "column_side_h": {"label": "Cao cột quân"}, "column_main_perimeter": {"label": "Chu vi cột cái"},
-        "column_side_perimeter": {"label": "Chu vi cột quân"}, "beam_h": {"label": "Cao xà"}, "spacing": {"label": "Khoảng cách vì"}}},
-    "roof": {"label": "Mái", "view": "section",
-      "params": {"eave_level": {"label": "Cao độ diềm mái", "required": true}, "ridge_level": {"label": "Cao độ bờ nóc (mái dốc)"},
-        "overhang": {"label": "Độ vươn mái"}, "pitch": {"label": "Độ dốc"}, "curve_rise": {"label": "Độ cong (võng) mái"},
-        "corner_rise": {"label": "Cao đầu đao so với diềm"}, "parapet_height": {"label": "Cao tường chắn mái"},
-        "parapet_thickness": {"label": "Dày tường chắn mái"}}},
-    "other": {"label": "Khác", "view": "free", "params": {}}
+ "description": "Mẫu 2D có tham số cho phiếu đo. Mỗi cấu kiện chọn một mẫu; element.params nối tên tham số -> dim_id. Tham số không bắt buộc thì cấu kiện được bỏ. Phiếu đo vẽ mẫu theo 'view' và đặt đường gióng theo tên tham số.",
+ "templates": {
+  "building": {
+   "label": "Tổng thể công trình",
+   "view": "plan",
+   "params": {
+    "length": {
+     "label": "Dài tổng",
+     "required": true
+    },
+    "width": {
+     "label": "Rộng tổng",
+     "required": true
+    },
+    "height": {
+     "label": "Cao tổng"
+    },
+    "diag_1": {
+     "label": "Chéo 1"
+    },
+    "diag_2": {
+     "label": "Chéo 2"
+    }
+   }
+  },
+  "room": {
+   "label": "Phòng / khối",
+   "view": "plan",
+   "params": {
+    "ab": {
+     "label": "Cạnh AB",
+     "required": true
+    },
+    "bc": {
+     "label": "Cạnh BC",
+     "required": true
+    },
+    "cd": {
+     "label": "Cạnh CD"
+    },
+    "da": {
+     "label": "Cạnh DA"
+    },
+    "ac": {
+     "label": "Chéo AC"
+    },
+    "bd": {
+     "label": "Chéo BD"
+    },
+    "height": {
+     "label": "Chiều cao thông thủy"
+    },
+    "tilt": {
+     "label": "Độ nghiêng tường"
+    }
+   }
+  },
+  "room_polygon": {
+   "label": "Phòng / khối đa giác",
+   "view": "polygon",
+   "params": {
+    "height": {
+     "label": "Chiều cao thông thủy"
+    },
+    "tilt": {
+     "label": "Độ nghiêng tường"
+    }
+   },
+   "note": "Cạnh, chéo và cung khai trong element.geometry; phiếu đo vẽ theo hình dựng được từ tam giác hóa."
+  },
+  "wall": {
+   "label": "Tường",
+   "view": "elevation",
+   "params": {
+    "length": {
+     "label": "Dài",
+     "required": true
+    },
+    "height": {
+     "label": "Cao",
+     "required": true
+    },
+    "thickness": {
+     "label": "Dày"
+    },
+    "tilt": {
+     "label": "Độ nghiêng"
+    }
+   }
+  },
+  "column": {
+   "label": "Cột",
+   "view": "section+elevation",
+   "params": {
+    "width": {
+     "label": "Cạnh X"
+    },
+    "depth": {
+     "label": "Cạnh Y"
+    },
+    "perimeter": {
+     "label": "Chu vi"
+    },
+    "diameter": {
+     "label": "Đường kính"
+    },
+    "height": {
+     "label": "Cao",
+     "required": true
+    },
+    "base_height": {
+     "label": "Cao chân tảng / đế"
+    },
+    "tilt": {
+     "label": "Độ nghiêng"
+    }
+   }
+  },
+  "beam": {
+   "label": "Dầm / xà",
+   "view": "section+elevation",
+   "params": {
+    "span": {
+     "label": "Nhịp",
+     "required": true
+    },
+    "width": {
+     "label": "Rộng"
+    },
+    "height": {
+     "label": "Cao tiết diện"
+    },
+    "bottom_level": {
+     "label": "Cao độ đáy"
+    }
+   }
+  },
+  "slab": {
+   "label": "Sàn",
+   "view": "section",
+   "params": {
+    "thickness": {
+     "label": "Dày",
+     "required": true
+    },
+    "level": {
+     "label": "Cao độ mặt"
+    }
+   }
+  },
+  "door": {
+   "label": "Cửa đi",
+   "view": "elevation",
+   "params": {
+    "width": {
+     "label": "Rộng lỗ",
+     "required": true
+    },
+    "height": {
+     "label": "Cao lỗ",
+     "required": true
+    },
+    "offset": {
+     "label": "Cách mép tường"
+    },
+    "sill": {
+     "label": "Cao ngưỡng"
+    },
+    "frame": {
+     "label": "Bản khung"
+    },
+    "arch_rise": {
+     "label": "Cao vòm"
+    }
+   }
+  },
+  "window": {
+   "label": "Cửa sổ",
+   "view": "elevation",
+   "params": {
+    "width": {
+     "label": "Rộng lỗ",
+     "required": true
+    },
+    "height": {
+     "label": "Cao lỗ",
+     "required": true
+    },
+    "sill": {
+     "label": "Cao bậu",
+     "required": true
+    },
+    "offset": {
+     "label": "Cách mép tường"
+    },
+    "frame": {
+     "label": "Bản khung"
+    },
+    "arch_rise": {
+     "label": "Cao vòm"
+    }
+   }
+  },
+  "stair": {
+   "label": "Cầu thang",
+   "view": "section",
+   "params": {
+    "riser": {
+     "label": "Cao bậc",
+     "required": true
+    },
+    "tread": {
+     "label": "Rộng bậc",
+     "required": true
+    },
+    "count": {
+     "label": "Số bậc",
+     "required": true
+    },
+    "width": {
+     "label": "Rộng vế"
+    },
+    "rise_total": {
+     "label": "Chênh cốt"
+    },
+    "run_total": {
+     "label": "Dài vế"
+    },
+    "landing": {
+     "label": "Chiếu nghỉ"
+    }
+   }
+  },
+  "molding": {
+   "label": "Phào chỉ",
+   "view": "profile",
+   "params": {
+    "height": {
+     "label": "Cao tổng",
+     "required": true
+    },
+    "projection": {
+     "label": "Độ vươn",
+     "required": true
+    },
+    "level": {
+     "label": "Cao độ chân phào"
+    },
+    "length": {
+     "label": "Dài"
+    },
+    "step_1": {
+     "label": "Gờ 1"
+    },
+    "step_2": {
+     "label": "Gờ 2"
+    },
+    "step_3": {
+     "label": "Gờ 3"
+    },
+    "step_4": {
+     "label": "Gờ 4"
+    }
+   }
+  },
+  "balcony": {
+   "label": "Ban công",
+   "view": "plan+elevation",
+   "params": {
+    "projection": {
+     "label": "Độ vươn",
+     "required": true
+    },
+    "length": {
+     "label": "Dài",
+     "required": true
+    },
+    "slab_thickness": {
+     "label": "Dày bản"
+    },
+    "rail_height": {
+     "label": "Cao lan can"
+    },
+    "level": {
+     "label": "Cao độ sàn"
+    }
+   }
+  },
+  "truss": {
+   "label": "Bộ vì kèo",
+   "view": "elevation",
+   "params": {
+    "span": {
+     "label": "Nhịp (cột cái - cột cái)",
+     "required": true
+    },
+    "rise": {
+     "label": "Cao từ đầu cột tới nóc",
+     "required": true
+    },
+    "span_side": {
+     "label": "Nhịp hiên (cột cái - cột quân)"
+    },
+    "column_main_h": {
+     "label": "Cao cột cái"
+    },
+    "column_side_h": {
+     "label": "Cao cột quân"
+    },
+    "column_main_perimeter": {
+     "label": "Chu vi cột cái"
+    },
+    "column_side_perimeter": {
+     "label": "Chu vi cột quân"
+    },
+    "beam_h": {
+     "label": "Cao xà"
+    },
+    "spacing": {
+     "label": "Khoảng cách vì"
+    }
+   }
+  },
+  "roof": {
+   "label": "Mái",
+   "view": "section",
+   "params": {
+    "eave_level": {
+     "label": "Cao độ diềm mái",
+     "required": true
+    },
+    "ridge_level": {
+     "label": "Cao độ bờ nóc (mái dốc)"
+    },
+    "overhang": {
+     "label": "Độ vươn mái"
+    },
+    "pitch": {
+     "label": "Độ dốc"
+    },
+    "curve_rise": {
+     "label": "Độ cong (võng) mái"
+    },
+    "corner_rise": {
+     "label": "Cao đầu đao so với diềm"
+    },
+    "parapet_height": {
+     "label": "Cao tường chắn mái"
+    },
+    "parapet_thickness": {
+     "label": "Dày tường chắn mái"
+    }
+   }
+  },
+  "other": {
+   "label": "Khác",
+   "view": "free",
+   "params": {}
   }
+ }
 }

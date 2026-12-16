@@ -1,7 +1,7 @@
 // Mẫu 2D có tham số theo loại cấu kiện. Không chiếu từ 3D: mỗi mẫu là một hình vẽ sơ đồ,
 // đường gióng mang data-dim = dim_id để chạm vào mở ô nhập số. Tỷ lệ hình không theo số đo.
 
-import { fmt, num } from "./survey.js";
+import { fmt, num, polyLinks, solvePolygon, arcPoints } from "./survey.js";
 
 const W = 400, H = 300;
 
@@ -50,7 +50,55 @@ function placed(el, keys) {
   return new Set(keys.map((k) => el.params?.[k]).filter(Boolean));
 }
 
+/** Phòng đa giác: dựng hình theo số (đo, thiếu thì ước lượng) bằng tam giác hóa; chưa đủ số thì vẽ đa giác đều sơ đồ. */
+function polygonTemplate(el, dims) {
+  const geo = el.geometry;
+  if (!geo) return { svg: null, placed: new Set() };
+  const vs = geo.vertices, n = vs.length, links = polyLinks(geo);
+  const v = (id) => { const d = dims[id]; return d ? (num(d.measured) ? d.measured : num(d.estimated) ? d.estimated : null) : null; };
+  const [pos] = solvePolygon(n, links, links.map((k) => v(k[2])));
+  let pts, scaled = !!pos;
+  if (pos) pts = pos.map(([x, y]) => [x, -y]); // trục Y màn hình hướng xuống
+  else pts = vs.map((_, i) => [Math.cos(Math.PI / 2 + (2 * Math.PI * i) / n), -Math.sin(Math.PI / 2 + (2 * Math.PI * i) / n)]);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const bw = Math.max(...xs) - Math.min(...xs) || 1, bh = Math.max(...ys) - Math.min(...ys) || 1;
+  const k = Math.min(250 / bw, 190 / bh), ox = 200 - ((Math.max(...xs) + Math.min(...xs)) / 2) * k, oy = 150 - ((Math.max(...ys) + Math.min(...ys)) / 2) * k;
+  const S = pts.map(([x, y]) => [+(ox + x * k).toFixed(1), +(oy + y * k).toFixed(1)]);
+  const c = [S.reduce((a, p) => a + p[0], 0) / n, S.reduce((a, p) => a + p[1], 0) / n];
+  let outline = [];
+  for (let i = 0; i < n; i++) {
+    outline.push(S[i]);
+    const arc = (geo.arcs || {})[vs[i] + vs[(i + 1) % n]];
+    const sg = arc && v(arc.sagitta);
+    if (sg) outline.push(...arcPoints(S[i], S[(i + 1) % n], (arc.inward ? 1 : -1) * Math.min(sg * k, 40), 10)); // màn hình lật Y: phía ngoài đổi dấu
+  }
+  const out = (p, q, off) => { // đẩy nhãn ra phía ngoài tâm hình
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len;
+    const m = [(p[0] + q[0]) / 2 + nx * off, (p[1] + q[1]) / 2 + ny * off];
+    return Math.hypot(m[0] - c[0], m[1] - c[1]) > Math.hypot((p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1]) ? off : -off;
+  };
+  let body = `<polygon class="shape" points="${outline.map((p) => p.join(",")).join(" ")}"/>`;
+  links.forEach(([i, j, id], idx) => {
+    if (idx < n) body += dimLine(S[i], S[j], out(S[i], S[j], 22), dims[id]);
+    else body += `<line class="diag" x1="${S[i][0]}" y1="${S[i][1]}" x2="${S[j][0]}" y2="${S[j][1]}"/>` + dimLine(S[i], S[j], 0, dims[id], idx % 2 ? 0.38 : 0.62);
+  });
+  for (const [name, arc] of Object.entries(geo.arcs || {})) {
+    const i = vs.indexOf(name[0]), j = vs.indexOf(name[1]);
+    if (i < 0 || j < 0) continue;
+    const m = [(S[i][0] + S[j][0]) / 2, (S[i][1] + S[j][1]) / 2];
+    body += dimLine([m[0] + (c[0] - m[0]) * 0.12, m[1] + (c[1] - m[1]) * 0.12], [m[0] + (c[0] - m[0]) * 0.42, m[1] + (c[1] - m[1]) * 0.42], 0, dims[arc.sagitta]); // độ võng: nhãn phía trong
+  }
+  S.forEach((p, i) => {
+    const dx = p[0] - c[0], dy = p[1] - c[1], l = Math.hypot(dx, dy) || 1;
+    body += `<text class="corner" x="${p[0] + (dx / l) * 16 - 5}" y="${p[1] + (dy / l) * 16 + 5}">${vs[i]}</text>`;
+  });
+  if (!scaled) body += `<text class="note" x="200" y="296" text-anchor="middle">Sơ đồ đỉnh (chưa đủ số để vẽ đúng hình)</text>`;
+  const ids = links.map((k) => k[2]).concat(Object.values(geo.arcs || {}).map((a) => a.sagitta));
+  return { svg: svg(body, "Mặt bằng phòng đa giác"), placed: new Set(ids) };
+}
+
 const TEMPLATES = {
+  room_polygon: polygonTemplate,
   room(el, dims, names = ["ab", "bc", "cd", "da", "ac", "bd"], corners = ["A", "B", "C", "D"]) {
     const A = [90, 235], B = [310, 235], C = [310, 65], D = [90, 65];
     const g = (k) => P(el, dims, k);

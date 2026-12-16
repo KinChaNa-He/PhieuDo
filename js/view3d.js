@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
+import { polygonOutline } from "./survey.js";
 
 // Cùng bảng màu trạng thái với app.css (dịu, kiểu màu hệ thống iOS): xám, cam, xanh lá, đỏ, tím
 export const COLORS = { "s-none": "#e5e5ea", "s-part": "#ffb340", "s-all": "#5ac979", "s-bad": "#ff6961", "s-hidden": "#c38fe0" };
@@ -37,13 +38,22 @@ export function mount(container, data, { statusOf, onPick, dark }) {
     const [x0, y0, z0] = el.box.min, [x1, y1, z1] = el.box.max;
     const a = toThree(x0, y0, z0), b = toThree(x1, y1, z1);
     const size = new THREE.Vector3(Math.abs(b.x - a.x) || 0.01, Math.abs(b.y - a.y) || 0.01, Math.abs(b.z - a.z) || 0.01);
-    const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+    let geo = new THREE.BoxGeometry(size.x, size.y, size.z), extruded = false;
+    if (el.geometry) { // đa giác: đùn đường bao đã tam giác hóa (số đo, thiếu thì ước lượng)
+      const o = polygonOutline(el, data, false, 10);
+      if (o.outline) {
+        const sh = new THREE.Shape(o.outline.map(([x, y]) => new THREE.Vector2(x / 1000, y / 1000)));
+        geo = new THREE.ExtrudeGeometry(sh, { depth: Math.max((z1 - z0) / 1000, 0.01), bevelEnabled: false });
+        extruded = true;
+      }
+    }
     const isBox = CONTAINERS.has(el.type);
     const mat = new THREE.MeshLambertMaterial({ transparent: isBox, opacity: el.type === "building" ? 0.07 : isBox ? 0.28 : 1,
       depthWrite: !isBox, emissive: 0x000000 });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.userData = { id: el.id, level: el.level, container: isBox, type: el.type };
+    if (extruded) { mesh.rotation.x = -Math.PI / 2; mesh.position.set(0, z0 / 1000, 0); } // (X, Y, d) -> (X, d, -Y)
+    else mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    mesh.userData = { id: el.id, level: el.level, container: isBox, type: el.type, opacity: mat.opacity, transparent: mat.transparent };
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo),
       new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: isBox ? 0.3 : 0.7 }));
     mesh.add(edges);
@@ -109,8 +119,27 @@ export function mount(container, data, { statusOf, onPick, dark }) {
   const loop = () => { raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); };
   loop();
 
+  let hl = null;
+  /** Làm nổi một cấu kiện (phòng), các khối khác mờ đi. null: trả lại như cũ. */
+  function highlight(id) {
+    hl = id;
+    for (const m of meshes) {
+      const u = m.userData, on = !id || u.id === id;
+      m.material.transparent = id ? true : u.transparent;
+      m.material.opacity = on ? (id && u.container ? 0.55 : u.opacity) : 0.08;
+      m.material.depthWrite = on && !u.container;
+      m.children.forEach((c) => (c.material.opacity = on ? (u.container ? 0.3 : 0.7) : 0.08));
+    }
+  }
+
   return {
     select,
+    highlight,
+    /** Chỉ hiện các cấu kiện trong tập ids (null: hiện tất cả), rồi căn khung nhìn. */
+    isolate(ids) {
+      for (const m of meshes) m.visible = !ids || ids.has(m.userData.id);
+      fit();
+    },
     recolor,
     fit,
     /** level: chỉ hiện một tầng (null = tất cả; khối "toàn khối" ẩn khi lọc tầng). containers: hiện khối toàn khối và phòng. */
