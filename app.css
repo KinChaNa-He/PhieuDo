@@ -167,6 +167,7 @@ svg .thin { fill: none; stroke: var(--fg); stroke-width: 1; }
 svg g.dim { cursor: pointer; }
 svg g.dim .tag { fill: var(--cell); stroke: currentColor; stroke-width: 1; }
 svg g.dim text { font-size: 16px; font-weight: 600; fill: currentColor; font-variant-numeric: tabular-nums; }
+svg g.dim.sm text { font-size: 13px; }
 svg g.dim.st-todo, svg g.dim.st-none { color: var(--est); }
 svg g.dim.st-todo .tag { stroke-dasharray: 4 3; }
 svg g.dim.st-done, svg g.dim.st-datum { color: var(--ok); }

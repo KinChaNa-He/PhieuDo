@@ -17,22 +17,99 @@ function cls(d) {
   return d ? `dim st-${d.datum ? "datum" : d.status}` : "dim st-none";
 }
 
-/** Đường gióng giữa hai điểm, đẩy ra ngoài một đoạn `off` theo pháp tuyến bên trái. */
-function dimLine(p1, p2, off, d, at = 0.5) {
+const tagW = (t) => Math.max(50, t.length * 10 + 16);
+
+/** Điểm trên đường gióng đẩy ra `off` theo pháp tuyến bên trái của p1→p2, tại tỷ lệ `at`. */
+function offsetPt(p1, p2, off, at) {
+  const [x1, y1] = p1, [x2, y2] = p2;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+  return [x1 + (x2 - x1) * at + nx * off, y1 + (y2 - y1) * at + ny * off];
+}
+
+/**
+ * Đường gióng giữa hai điểm, đẩy ra ngoài một đoạn `off` theo pháp tuyến bên trái.
+ * lab (tùy chọn) = { x, y, w, h, text, sm, ang, lead }: nhãn do bộ xếp nhãn chọn (ang: xoay dọc đường kích thước,
+ * lead: điểm kéo đường dẫn tới nhãn); không có thì đặt nằm ngang tại `at`.
+ */
+function dimLine(p1, p2, off, d, at = 0.5, lab = null) {
   if (!d) return "";
   const [x1, y1] = p1, [x2, y2] = p2;
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
   const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
   const a = [x1 + nx * off, y1 + ny * off], b = [x2 + nx * off, y2 + ny * off];
-  const mx = a[0] + (b[0] - a[0]) * at, my = a[1] + (b[1] - a[1]) * at; // vị trí nhãn dọc đường gióng
   const t = label(d);
-  const w = Math.max(50, t.length * 10 + 16), h = 28;
+  if (!lab) lab = { x: a[0] + (b[0] - a[0]) * at, y: a[1] + (b[1] - a[1]) * at, w: tagW(t), h: 28, text: t };
   const ext = off ? `<line class="ext" x1="${x1}" y1="${y1}" x2="${a[0] + nx * 4}" y2="${a[1] + ny * 4}"/>
     <line class="ext" x1="${x2}" y1="${y2}" x2="${b[0] + nx * 4}" y2="${b[1] + ny * 4}"/>` : "";
-  return `<g class="${cls(d)}" data-dim="${d.dim_id}" role="button" tabindex="0" aria-label="${d.label}: ${t}">
+  return `<g class="${cls(d)}${lab.sm ? " sm" : ""}" data-dim="${d.dim_id}" role="button" tabindex="0" aria-label="${d.label}: ${t}">
     ${ext}<line class="dl" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" marker-start="url(#tick)" marker-end="url(#tick)"/>
-    <rect class="tag" x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}"/>
-    <text x="${mx}" y="${my + 5.5}" text-anchor="middle">${t}</text></g>`;
+    ${lab.lead ? `<line class="ext" x1="${lab.lead[0]}" y1="${lab.lead[1]}" x2="${lab.x}" y2="${lab.y}"/>` : ""}
+    <g${lab.ang ? ` transform="rotate(${lab.ang.toFixed(1)} ${lab.x.toFixed(1)} ${lab.y.toFixed(1)})"` : ""}>
+    <rect class="tag" x="${(lab.x - lab.w / 2).toFixed(1)}" y="${(lab.y - lab.h / 2).toFixed(1)}" width="${lab.w}" height="${lab.h}"/>
+    <text x="${lab.x.toFixed(1)}" y="${(lab.y + lab.h * 0.2).toFixed(1)}" text-anchor="middle">${lab.text}</text></g></g>`;
+}
+
+/* ---------- Xếp nhãn tránh chồng ---------- */
+// Mỗi nhãn là một hình chữ nhật có hướng (tâm x,y; trục u theo góc ang; nửa rộng hw, nửa cao hh, có 1 đơn vị đệm).
+function obb(x, y, w, h, ang = 0) {
+  const r = (ang * Math.PI) / 180;
+  return { x, y, ux: Math.cos(r), uy: Math.sin(r), hw: w / 2 + 1, hh: h / 2 + 1 };
+}
+/** Hai hình chữ nhật có hướng cắt nhau (định lý trục tách). */
+function obbHit(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [ax, ay] of [[a.ux, a.uy], [-a.uy, a.ux], [b.ux, b.uy], [-b.uy, b.ux]]) {
+    const ra = a.hw * Math.abs(a.ux * ax + a.uy * ay) + a.hh * Math.abs(-a.uy * ax + a.ux * ay);
+    const rb = b.hw * Math.abs(b.ux * ax + b.uy * ay) + b.hh * Math.abs(-b.uy * ax + b.ux * ay);
+    if (Math.abs(dx * ax + dy * ay) >= ra + rb) return false;
+  }
+  return true;
+}
+function obbInView(o, v) {
+  const ex = o.hw * Math.abs(o.ux) + o.hh * Math.abs(o.uy), ey = o.hw * Math.abs(o.uy) + o.hh * Math.abs(o.ux);
+  return o.x - ex >= v[0] && o.y - ey >= v[1] && o.x + ex <= v[0] + v[2] && o.y + ey <= v[1] + v[3];
+}
+
+/** Góc đọc được của đoạn p→q (độ, trong khoảng (-90, 90]) để chữ không lộn ngược. */
+function readAngle(p, q) {
+  let a = (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI;
+  if (a > 90) a -= 180;
+  if (a <= -90) a += 180;
+  return Math.abs(a) < 0.5 ? 0 : a;
+}
+
+/**
+ * Đặt lần lượt từng nhãn (theo thứ tự ưu tiên của mảng) vào ứng viên đầu tiên không đè nhãn đã đặt hay chướng ngại.
+ * Hết chỗ thì thử cỡ chữ nhỏ, rồi dạng gọn (it.short, ví dụ tên cạnh "AC"); vẫn hết thì lấy chỗ đè ít nhãn nhất.
+ * it = { text, short?, h, sm?, ang?, cands: [{ x, y, ang?, ... }] } -> gán it.lab = { x, y, w, h, text, sm, ang, cand }.
+ */
+function placeLabels(items, obstacles, view) {
+  const done = obstacles.slice();
+  for (const it of items) {
+    let best = null, bestCost = Infinity;
+    // Bậc thử: số cỡ chữ thường -> số cỡ chữ nhỏ -> tên cạnh (dạng gọn)
+    const tiers = [{ text: it.text, sm: !!it.sm, h: it.h }];
+    if (!it.sm) tiers.push({ text: it.text, sm: true, h: it.h - 4 });
+    if (it.short) tiers.push({ text: it.short, sm: false, h: it.h, short: true });
+    for (const tr of tiers) {
+      const w = tr.short ? Math.max(34, tr.text.length * 10 + 12) : tr.sm ? Math.max(38, tr.text.length * 8.5 + 12) : tagW(tr.text);
+      for (const c of it.cands) {
+        const ang = c.ang ?? it.ang ?? 0, o = obb(c.x, c.y, w, tr.h, ang);
+        if (!obbInView(o, view)) continue;
+        const cost = done.reduce((n, q) => n + (obbHit(o, q) ? 1 : 0), 0);
+        if (cost < bestCost) { bestCost = cost; best = { x: c.x, y: c.y, w, h: tr.h, text: tr.text, sm: tr.sm, ang, cand: c, o }; }
+        if (cost === 0) break;
+      }
+      if (bestCost === 0) break;
+    }
+    if (!best) {
+      const c = it.cands[0], w = tagW(it.text), ang = c.ang ?? it.ang ?? 0;
+      best = { x: c.x, y: c.y, w, h: it.h, text: it.text, sm: it.sm, ang, cand: c, o: obb(c.x, c.y, w, it.h, ang) };
+    }
+    it.lab = best;
+    done.push(best.o);
+  }
 }
 
 /** Khung hiển thị: hình vẽ trong 0..W x 0..H, chừa lề cho nhãn kích thước thò ra ngoài. Màn vẽ tay dùng cùng khung. */
@@ -62,7 +139,8 @@ function polygonTemplate(el, dims) {
   else pts = vs.map((_, i) => [Math.cos(Math.PI / 2 + (2 * Math.PI * i) / n), -Math.sin(Math.PI / 2 + (2 * Math.PI * i) / n)]);
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const bw = Math.max(...xs) - Math.min(...xs) || 1, bh = Math.max(...ys) - Math.min(...ys) || 1;
-  const k = Math.min(250 / bw, 190 / bh), ox = 200 - ((Math.max(...xs) + Math.min(...xs)) / 2) * k, oy = 150 - ((Math.max(...ys) + Math.min(...ys)) / 2) * k;
+  // Hình chiếm gần hết khung (chừa ~40 đơn vị mỗi phía cho nhãn cạnh nằm ngoài)
+  const hasArcs = Object.keys(geo.arcs || {}).length > 0, k = Math.min(300 / bw, (hasArcs ? 196 : 222) / bh), ox = 215 - ((Math.max(...xs) + Math.min(...xs)) / 2) * k, oy = 151 - ((Math.max(...ys) + Math.min(...ys)) / 2) * k;
   const S = pts.map(([x, y]) => [+(ox + x * k).toFixed(1), +(oy + y * k).toFixed(1)]);
   const c = [S.reduce((a, p) => a + p[0], 0) / n, S.reduce((a, p) => a + p[1], 0) / n];
   let outline = [];
@@ -72,27 +150,88 @@ function polygonTemplate(el, dims) {
     const sg = arc && v(arc.sagitta);
     if (sg) outline.push(...arcPoints(S[i], S[(i + 1) % n], (arc.inward ? 1 : -1) * Math.min(sg * k, 40), 10)); // màn hình lật Y: phía ngoài đổi dấu
   }
-  const out = (p, q, off) => { // đẩy nhãn ra phía ngoài tâm hình
-    const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len;
-    const m = [(p[0] + q[0]) / 2 + nx * off, (p[1] + q[1]) / 2 + ny * off];
-    return Math.hypot(m[0] - c[0], m[1] - c[1]) > Math.hypot((p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1]) ? off : -off;
+  const bulgeOut = (i, j) => { // cung lồi ra ngoài thì đường kích thước cạnh phải nằm ngoài đỉnh cung
+    const arc = (geo.arcs || {})[vs[i] + vs[j]], sg = arc && !arc.inward && v(arc.sagitta);
+    return sg ? Math.min(sg * k, 40) : 0;
   };
-  let body = `<polygon class="shape" points="${outline.map((p) => p.join(",")).join(" ")}"/>`;
-  links.forEach(([i, j, id], idx) => {
-    if (idx < n) body += dimLine(S[i], S[j], out(S[i], S[j], 22), dims[id]);
-    else body += `<line class="diag" x1="${S[i][0]}" y1="${S[i][1]}" x2="${S[j][0]}" y2="${S[j][1]}"/>` + dimLine(S[i], S[j], 0, dims[id], idx % 2 ? 0.38 : 0.62);
-  });
-  for (const [name, arc] of Object.entries(geo.arcs || {})) {
-    const i = vs.indexOf(name[0]), j = vs.indexOf(name[1]);
-    if (i < 0 || j < 0) continue;
-    const m = [(S[i][0] + S[j][0]) / 2, (S[i][1] + S[j][1]) / 2];
-    body += dimLine([m[0] + (c[0] - m[0]) * 0.12, m[1] + (c[1] - m[1]) * 0.12], [m[0] + (c[0] - m[0]) * 0.42, m[1] + (c[1] - m[1]) * 0.42], 0, dims[arc.sagitta]); // độ võng: nhãn phía trong
-  }
-  S.forEach((p, i) => {
+  const outSign = (p, q) => { // dấu pháp tuyến trái để đường gióng nằm phía ngoài tâm hình
+    const m = offsetPt(p, q, 1, 0.5);
+    return Math.hypot(m[0] - c[0], m[1] - c[1]) > Math.hypot((p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1]) ? 1 : -1;
+  };
+  // Ký hiệu đỉnh: đặt trước, làm chướng ngại cho nhãn
+  const corners = S.map((p, i) => {
     const dx = p[0] - c[0], dy = p[1] - c[1], l = Math.hypot(dx, dy) || 1;
-    body += `<text class="corner" x="${p[0] + (dx / l) * 16 - 5}" y="${p[1] + (dy / l) * 16 + 5}">${vs[i]}</text>`;
+    return { x: p[0] + (dx / l) * 16, y: p[1] + (dy / l) * 16, t: vs[i] };
   });
-  if (!scaled) body += `<text class="note" x="200" y="296" text-anchor="middle">Sơ đồ đỉnh (chưa đủ số để vẽ đúng hình)</text>`;
+  const obstacles = corners.map((q) => obb(q.x, q.y, 16, 18));
+
+  // Nhãn cần đặt, theo thứ tự ưu tiên: cạnh -> độ võng cung -> đường chéo (dài trước)
+  const items = [];
+  links.forEach(([i, j, id], idx) => {
+    const d = dims[id];
+    if (!d) return;
+    const pair = vs[i] + vs[j];
+    if (idx < n) {
+      const sg = outSign(S[i], S[j]), cands = [];
+      const bo = bulgeOut(i, j);
+      for (const off of [18 + bo, 32 + bo, 46 + bo]) for (const at of [0.5, 0.36, 0.64]) {
+        const [x, y] = offsetPt(S[i], S[j], sg * off, at);
+        cands.push({ x, y, off: sg * off });
+      }
+      items.push({ kind: "edge", i, j, d, text: label(d), short: pair, h: 24, ang: readAngle(S[i], S[j]), cands });
+    } else {
+      const cands = [0.5, 0.58, 0.42, 0.66, 0.34, 0.74, 0.26, 0.8, 0.2, 0.86, 0.14, 0.9, 0.1].map((at) => {
+        const [x, y] = offsetPt(S[i], S[j], 0, at);
+        return { x, y };
+      });
+      items.push({ kind: "diag", i, j, d, text: label(d), short: pair, h: 24, ang: readAngle(S[i], S[j]), len: Math.hypot(S[j][0] - S[i][0], S[j][1] - S[i][1]), cands });
+    }
+  });
+  const order = { edge: 0, arc: 1, diag: 2 }; // độ võng cần nằm sát cung; nhãn chéo trượt được dọc đường chéo
+  // Độ võng: nhiều cung có thể dùng chung một kích thước (trống tròn đều: 1 số cho cả 8 cung).
+  // Mỗi kích thước chỉ ghi số một lần, ở cung còn chỗ trống; các cung khác chỉ có vạch đánh dấu.
+  const arcGroups = new Map();
+  for (const [name, arc] of Object.entries(geo.arcs || {})) {
+    const i = vs.indexOf(name[0]), j = vs.indexOf(name[1]), d = dims[arc.sagitta];
+    if (i < 0 || j < 0 || !d) continue;
+    if (!arcGroups.has(arc.sagitta)) arcGroups.set(arc.sagitta, { d, arcs: [] });
+    arcGroups.get(arc.sagitta).arcs.push({ i, j, m: [(S[i][0] + S[j][0]) / 2, (S[i][1] + S[j][1]) / 2], inward: !!arc.inward });
+  }
+  for (const { d, arcs } of arcGroups.values()) {
+    const outC = [], inC = [];
+    for (const off of [44, 56]) for (const at of [0.5, 0.38, 0.62]) for (const a of arcs) { // ngoài hình, sau nhãn chiều dài cạnh
+      const [x, y] = offsetPt(S[a.i], S[a.j], outSign(S[a.i], S[a.j]) * (off + bulgeOut(a.i, a.j)), at);
+      outC.push({ x, y, ang: readAngle(S[a.i], S[a.j]), outside: true, arc: a });
+    }
+    for (const dist of [18, 28, 38, 50, 62]) for (const side of [0, -14, 14, -26, 26]) for (const a of arcs) { // phía trong, dọc tia vào tâm
+      const ux = c[0] - a.m[0], uy = c[1] - a.m[1], ul = Math.hypot(ux, uy) || 1;
+      inC.push({ x: a.m[0] + (ux / ul) * dist - (uy / ul) * side, y: a.m[1] + (uy / ul) * dist + (ux / ul) * side, ang: 0, arc: a });
+    }
+    items.push({ kind: "arc", d, arcs, text: label(d), short: null, h: 22, sm: true, cands: outC.concat(inC) });
+  }
+  items.sort((a, b) => order[a.kind] - order[b.kind] || (b.len || 0) - (a.len || 0));
+  placeLabels(items, obstacles, VIEWBOX);
+
+  let body = `<polygon class="shape" points="${outline.map((p) => p.join(",")).join(" ")}"/>`;
+  for (const it of items.filter((x) => x.kind === "diag")) {
+    body += `<line class="diag" x1="${S[it.i][0]}" y1="${S[it.i][1]}" x2="${S[it.j][0]}" y2="${S[it.j][1]}"/>`;
+  }
+  for (const it of items) {
+    if (it.kind === "edge") body += dimLine(S[it.i], S[it.j], it.lab.cand.off, it.d, 0.5, it.lab);
+    else if (it.kind === "diag") body += dimLine(S[it.i], S[it.j], 0, it.d, 0.5, it.lab);
+    else { // độ võng: vạch từ trung điểm dây cung tới đỉnh cung ở mọi cung; số ghi một lần
+      const b = Math.min(v(it.d.dim_id) * k, 40) || 0, chosen = it.lab.cand.arc;
+      for (const a of it.arcs) {
+        const ux = c[0] - a.m[0], uy = c[1] - a.m[1], ul = Math.hypot(ux, uy) || 1, sgn = a.inward ? 1 : -1;
+        const apex = [+(a.m[0] + (ux / ul) * b * sgn).toFixed(1), +(a.m[1] + (uy / ul) * b * sgn).toFixed(1)];
+        if (a === chosen) body += dimLine(a.m, apex, 0, it.d, 0.5, { ...it.lab, lead: it.lab.cand.outside ? null : a.m }); // nhãn ngoài: thẳng hàng với cạnh, không cần đường dẫn
+        else body += `<g class="${cls(it.d)}" data-dim="${it.d.dim_id}" role="button" tabindex="0" aria-label="${it.d.label}: ${label(it.d)}">
+          <line class="dl" x1="${a.m[0]}" y1="${a.m[1]}" x2="${apex[0]}" y2="${apex[1]}" marker-start="url(#tick)" marker-end="url(#tick)"/></g>`;
+      }
+    }
+  }
+  for (const q of corners) body += `<text class="corner" x="${(q.x - 5).toFixed(1)}" y="${(q.y + 5).toFixed(1)}">${q.t}</text>`;
+  if (!scaled) body += `<text class="note" x="215" y="300" text-anchor="middle">Sơ đồ đỉnh (chưa đủ số để vẽ đúng hình)</text>`;
   const ids = links.map((k) => k[2]).concat(Object.values(geo.arcs || {}).map((a) => a.sagitta));
   return { svg: svg(body, "Mặt bằng phòng đa giác"), placed: new Set(ids) };
 }

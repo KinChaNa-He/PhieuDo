@@ -16,7 +16,7 @@ import {
   largeDeviations, progress, constraintDimsIn, fmt,
 } from "./survey.js";
 
-const APP_VERSION = "20261217-a2fb7547";
+const APP_VERSION = "20261217-22a6fbe8";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const UNIT = { mm: "mm", mm_per_m: "mm/m", deg: "°", count: "" };
