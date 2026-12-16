@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phiếu đo</title>
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Phiếu đo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top">
+  <button id="btn-back" class="icon" aria-label="Quay lại" hidden>‹</button>
+  <div id="title"><b>Phiếu đo</b><small id="subtitle"></small></div>
+  <button id="btn-theme" class="icon" aria-label="Đổi giao diện sáng/tối">◐</button>
+</header>
+<div id="banners"></div>
+<main id="view" tabindex="-1"></main>
+<nav id="nav" hidden>
+  <button data-go="tree">Danh sách</button>
+  <button data-go="v3d">3D</button>
+  <button data-go="check">Kiểm khép</button>
+  <button data-go="progress">Tiến độ</button>
+  <button data-go="export">Xuất</button>
+</nav>
+<div id="sheet-backdrop" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" hidden></section>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="file-json" type="file" accept=".json,application/json" hidden>
+<input id="file-photo" type="file" accept="image/*" capture="environment" hidden>
+<script type="importmap">{"imports": {"three": "./vendor/three/three.module.min.js"}}</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+# Bí mật: không bao giờ commit
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+secrets/
+credentials*
+*token*
+*password*
+
+# Kho public chỉ chứa code web app. Không đưa dữ liệu công trình, ảnh, bản vẽ, schema, hướng dẫn lên đây.
+projects/
+photos/
+*.zip
+*.dwg
+*.dxf
+*.pdf
+*.jpg
+*.jpeg
+*.heic
+*_estimate.json
+*_measured.json
+*_refined.json
+survey_schema.json
+SKILL.md
+HUONG_DAN.md
+
+# Tệp của build và hệ điều hành
+.build-files.json
+Thumbs.db
+desktop.ini
+.DS_Store
