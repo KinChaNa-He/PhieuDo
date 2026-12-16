@@ -10,7 +10,7 @@ import {
   largeDeviations, progress, constraintDims, fmt,
 } from "./survey.js";
 
-const APP_VERSION = "20261216-f3d3a2e8";
+const APP_VERSION = "20261216-c4ff09ea";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const UNIT = { mm: "mm", mm_per_m: "mm/m", deg: "°", count: "" };
@@ -21,8 +21,15 @@ const S = { project: null, data: null, dims: {}, els: {}, templates: {}, route: 
 
 async function start() {
   const prefs = JSON.parse(localStorage.getItem("prefs") || "{}"); // chỉ lưu tùy chọn giao diện
-  document.documentElement.dataset.theme = prefs.theme || "light";
+  applyTheme(prefs.theme || "auto");
   document.documentElement.dataset.size = prefs.size || "normal";
+  // Safari vẫn phóng cả trang khi chụm hai ngón dù viewport khóa; chỉ khung 3D và phác thảo được nhận cử chỉ này.
+  for (const ev of ["gesturestart", "gesturechange"]) {
+    document.addEventListener(ev, (e) => { if (!e.target.closest?.("#v3d-box, .sk-stage, .zoomable")) e.preventDefault(); }, { passive: false });
+  }
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if ((JSON.parse(localStorage.getItem("prefs") || "{}").theme || "auto") === "auto" && S.route.view === "v3d") render();
+  });
   try {
     S.templates = (await (await fetch("templates.json")).json()).templates;
   } catch { S.templates = {}; }
@@ -34,6 +41,17 @@ async function start() {
   else render();
   setInterval(checkReminder, 60_000);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && checkReminder());
+}
+
+/** auto: theo máy; light / dark: ghi đè. */
+function applyTheme(t) {
+  if (t === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+}
+
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 function savePrefs(p) {
@@ -48,9 +66,10 @@ function bind() {
   });
   $("#btn-back").addEventListener("click", back);
   $("#btn-theme").addEventListener("click", () => {
-    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = t;
+    const t = isDark() ? "light" : "dark"; // nút nhanh: đổi sang chế độ ngược lại; về "Theo máy" ở màn công trình
+    applyTheme(t);
     savePrefs({ theme: t });
+    if (S.route.view === "v3d" || S.route.view === "home") render();
   });
   $("#file-json").addEventListener("change", async (e) => {
     const f = e.target.files[0];
@@ -152,30 +171,43 @@ function render() {
 async function viewHome(view) {
   const list = await db.listProjects();
   const st = S.storage || {};
+  const theme = JSON.parse(localStorage.getItem("prefs") || "{}").theme || "auto";
   view.innerHTML = `
     <h2>Công trình trên máy này</h2>
-    ${list.length ? "" : `<p class="muted">Chưa có. Nạp file hồ sơ <b>v0_estimate.json</b> do Claude chuẩn bị (gửi qua AirDrop, Tệp, Zalo…).</p>`}
-    <div class="stack">${list.map((p) => {
+    <div class="list">${list.map((p) => {
       const pr = progress(p.data);
-      return `<button class="card row" data-open="${esc(p.code)}" style="width:100%;text-align:left">
-        <span class="grow"><b>${esc(p.data.project.name)}</b><small>${esc(p.code)} · P1 ${pr.P1.measured}/${pr.P1.total}
-        ${p.dirty ? " · <b>có số đo chưa xuất</b>" : ""}</small></span><span>›</span></button>`;
-    }).join("")}</div>
-    <p><button class="primary" id="btn-load" style="width:100%">Nạp hồ sơ JSON</button></p>
-    <div class="card"><b>Bộ nhớ</b><br>
-      ${st.persisted ? "Đã xin giữ lâu dài: trình duyệt sẽ không tự xóa." :
-        "Chưa được giữ lâu dài. Trên iPad hãy <b>Thêm vào màn hình chính</b> và mở app từ biểu tượng đó."}
-      ${num(st.usage) ? `<br><small>Đang dùng ${(st.usage / 1048576).toFixed(1)} MB${num(st.quota) ? ` / ${(st.quota / 1048576 / 1024).toFixed(1)} GB` : ""}</small>` : ""}
+      return `<button class="cell nav" data-open="${esc(p.code)}">
+        <span class="lbl">${esc(p.data.project.name)}<small>${esc(p.code)} · P1 ${pr.P1.measured}/${pr.P1.total}
+        ${p.dirty ? " · có số đo chưa xuất" : ""}</small></span></button>`;
+    }).join("")}
+      <button class="cell" id="btn-load"><span class="lbl">Nạp hồ sơ khảo sát (JSON)…</span></button></div>
+    ${list.length ? "" : `<p><small>Nạp file <b>v0_estimate.json</b> do Claude chuẩn bị (gửi qua AirDrop, Tệp, Zalo…).</small></p>`}
+    <h2>Giao diện</h2>
+    <div class="list">
+      <div class="cell"><span class="lbl">Chế độ hiển thị</span>
+        <span class="seg">${[["auto", "Theo máy"], ["light", "Sáng"], ["dark", "Tối"]].map(([k, t]) =>
+          `<button data-theme-set="${k}" aria-pressed="${theme === k}">${t}</button>`).join("")}</span></div>
+      <div class="cell"><span class="lbl">Cỡ chữ</span>
+        <span class="seg">${[["normal", "Chuẩn"], ["large", "Lớn"]].map(([k, t]) =>
+          `<button data-size-set="${k}" aria-pressed="${(document.documentElement.dataset.size || "normal") === k}">${t}</button>`).join("")}</span></div>
     </div>
-    <div class="row"><button id="btn-size" class="grow">${document.documentElement.dataset.size === "large" ? "Chữ thường" : "Chữ to hơn"}</button></div>
-    <p class="muted"><small>Phiên bản app ${APP_VERSION}</small></p>`;
+    <h2>Bộ nhớ</h2>
+    <div class="list"><div class="cell"><span class="lbl">${st.persisted ? "Lưu trữ lâu dài" : "Chưa được lưu trữ lâu dài"}
+      <small>${st.persisted ? "Trình duyệt không tự xóa dữ liệu khảo sát." :
+        "Trên iPhone/iPad: Chia sẻ → Thêm vào Màn hình chính, rồi mở app từ biểu tượng đó."}</small></span>
+      <span class="val">${num(st.usage) ? `${(st.usage / 1048576).toFixed(1)} MB` : ""}</span></div></div>
+    <p><small>Phiên bản ${APP_VERSION}</small></p>`;
   $("#btn-load").onclick = () => $("#file-json").click();
-  $("#btn-size").onclick = () => {
-    const s = document.documentElement.dataset.size === "large" ? "normal" : "large";
-    document.documentElement.dataset.size = s;
-    savePrefs({ size: s });
+  view.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => {
+    applyTheme(b.dataset.themeSet);
+    savePrefs({ theme: b.dataset.themeSet });
     render();
-  };
+  }));
+  view.querySelectorAll("[data-size-set]").forEach((b) => (b.onclick = () => {
+    document.documentElement.dataset.size = b.dataset.sizeSet;
+    savePrefs({ size: b.dataset.sizeSet });
+    render();
+  }));
   view.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => openProject(b.dataset.open)));
 }
 
@@ -236,8 +268,9 @@ function valueText(d) {
 }
 
 function dimRow(d) {
+  const sc = { done: "s-all", large_dev: "s-bad", hidden: "s-hidden" }[d.status] || "s-none";
   return `<button class="dimrow st-${d.status}" data-dim="${esc(d.dim_id)}">
-    <span class="pri ${d.priority}">${d.priority}</span>
+    <span class="bar ${sc}"></span><span class="pri ${d.priority}">${d.priority}</span>
     <span class="lbl">${esc(d.label)}<small>${esc(d.dim_id)} · ${STATUS[d.status]}${d.photos?.length ? ` · ${d.photos.length} ảnh` : ""}</small></span>
     <span class="val">${valueText(d)}</span></button>`;
 }
@@ -251,7 +284,7 @@ function constraintsFor(ids) {
 
 function resCard(r) {
   const state = r.ok === null ? `<span class="muted">chưa đủ số đo</span>` : r.ok ? `<span class="tag-ok">ĐẠT</span>` : `<span class="tag-bad">VƯỢT</span>`;
-  return `<div class="card res ${r.ok === null ? "" : r.ok ? "ok" : "bad"}">
+  return `<div class="card cell-block res ${r.ok === null ? "" : r.ok ? "ok" : "bad"}">
     <div class="head"><span>${esc(r.label)}</span>${state}</div>
     ${r.ok === null ? `<small>Còn thiếu: ${r.missing.map((i) => esc(S.dims[i]?.label || i)).join(", ")}</small>`
       : `<div>Lệch <b>${fmt(r.deviation)}</b> mm, cho phép ±${fmt(r.allowed)}</div><small>${esc(r.detail)}</small>`}</div>`;
@@ -265,21 +298,27 @@ function viewElement(view) {
   const rest = dims.filter((d) => !placed.has(d.dim_id));
   const photos = S.files.filter((f) => f.element_id === el.id && !f.dim_id && f.kind === "photo");
   const sketches = S.files.filter((f) => f.element_id === el.id && f.kind === "sketch_png");
+  const s = elStatus(el);
   view.innerHTML = `
-    <h2 style="margin-top:4px">${esc(el.name)} <small class="muted">${esc(el.id)}</small></h2>
+    <div class="el-head"><div class="level-title">${esc(el.name)}</div>
+      <p><small>${esc(el.id)} · ${esc(S.templates[el.template]?.label || el.type)} · đã đo ${s.m}/${s.n}</small></p></div>
     <div class="el-layout"><div class="left">
-      ${svg || `<p class="muted">Loại "${esc(S.templates[el.template]?.label || el.template)}" chưa có hình mẫu; nhập theo danh sách.</p>`}
-      ${svg ? `<p class="muted"><small>Chạm vào số trên hình để nhập. Hình là sơ đồ, không theo tỷ lệ. Số có dấu ~ là ước lượng.</small></p>` : ""}
-      ${el.note ? `<p class="muted"><small>${esc(el.note)}</small></p>` : ""}
-      <div class="grid2"><button id="btn-sketch">Vẽ ghi chú</button><button id="btn-3d">Xem trên 3D</button></div>
-      <h2>Ghi chú vẽ tay (${sketches.length})</h2><div class="thumbs" id="el-sketches"></div>
+      ${svg ? `<div class="figure">${svg}</div>
+        <p><small>Chạm vào số trên hình để nhập. Sơ đồ không theo tỷ lệ; số có dấu ~ là ước lượng.</small></p>`
+        : `<p><small>Loại "${esc(S.templates[el.template]?.label || el.template)}" chưa có hình mẫu; nhập theo danh sách.</small></p>`}
+      ${el.note ? `<p><small>${esc(el.note)}</small></p>` : ""}
+      <div class="list" style="margin-top:14px">
+        <button class="cell nav" id="btn-sketch"><span class="lbl">Phác thảo trên hình</span></button>
+        <button class="cell nav" id="btn-3d"><span class="lbl">Xem vị trí trên mô hình 3D</span></button>
+        <button class="cell nav" id="btn-el-photo"><span class="lbl">Chụp ảnh cấu kiện</span><span class="val">${photos.length}</span></button>
+      </div>
+      ${sketches.length ? `<h2>Phác thảo (${sketches.length})</h2><div class="thumbs" id="el-sketches"></div>` : ""}
+      ${photos.length ? `<h2>Ảnh cấu kiện (${photos.length})</h2><div class="thumbs" id="el-thumbs"></div>` : ""}
     </div><div class="right">
-      ${rest.length ? `<h2>${svg ? "Kích thước khác" : "Kích thước"}</h2><div class="dims">${rest.map(dimRow).join("")}</div>` : ""}
+      ${rest.length && svg ? `<h2>Kích thước ngoài hình</h2><div class="dims">${rest.map(dimRow).join("")}</div>` : ""}
       <h2>Tất cả kích thước (${dims.length})</h2><div class="dims">${dims.map(dimRow).join("")}</div>
-      <h2>Kiểm khép</h2>${constraintsFor(dims.map((d) => d.dim_id)).map(resCard).join("") || `<p class="muted">Không có ràng buộc.</p>`}
-      <h2>Ảnh chung của cấu kiện (${photos.length})</h2>
-      <div class="thumbs" id="el-thumbs"></div>
-      <p><button id="btn-el-photo" style="width:100%">Chụp ảnh cấu kiện</button></p>
+      <h2>Kiểm tra khép</h2><div class="list">${constraintsFor(dims.map((d) => d.dim_id)).map(resCard).join("")
+        || `<div class="cell"><span class="lbl muted">Không có ràng buộc.</span></div>`}</div>
     </div></div>`;
   view.querySelectorAll("[data-dim]").forEach((b) => {
     b.addEventListener("click", () => openSheet(b.dataset.dim));
@@ -345,8 +384,8 @@ async function view3D(view) {
     <div id="v3d-box"><p class="muted" style="padding:12px">Đang nạp 3D…</p></div>
     <div class="legend">${[["s-none", "Chưa đo"], ["s-part", "Đang đo"], ["s-all", "Đủ"], ["s-bad", "Sai lệch lớn"], ["s-hidden", "Bị che"]]
       .map(([k, t]) => `<span><i class="lg-${k}"></i>${t}</span>`).join("")}</div>
-    <div id="v3d-info"><p class="muted"><small>Kéo để xoay, hai ngón để zoom và dời. Chạm một khối để chọn.
-      Khối mờ là toàn khối và phòng; tắt "Khối bao" để chạm các cấu kiện bên trong.</small></p></div>`;
+    <div id="v3d-info"><p><small>Kéo để xoay, hai ngón để phóng và dời. Chạm một khối để chọn.
+      Khối mờ là tổng thể và phòng; tắt "Khối bao" để chạm các cấu kiện bên trong.</small></p></div>`;
   let mod;
   try {
     mod = await import("./view3d.js");
@@ -361,7 +400,7 @@ async function view3D(view) {
   if (S.v3d) S.v3d.dispose();
   S.v3d = mod.mount(box, S.data, {
     statusOf: (id) => elStatus(S.els[id]).cls,
-    dark: document.documentElement.dataset.theme === "dark",
+    dark: isDark(),
     onPick: (id) => info(id),
   });
   S.v3d.filter(st);
@@ -371,9 +410,9 @@ async function view3D(view) {
     const card = $("#v3d-info");
     if (!el) { card.innerHTML = ""; return; }
     const s = elStatus(el);
-    card.innerHTML = `<div class="card row"><span class="grow"><b>${esc(el.name)}</b><small style="display:block">${esc(el.id)} ·
-      ${esc(S.templates[el.template]?.label || el.type)} · đã đo ${s.m}/${s.n}</small></span>
-      <button class="primary" id="v3-open">Mở</button></div>`;
+    card.innerHTML = `<div class="list"><button class="cell nav" id="v3-open"><span class="bar ${s.cls}"></span>
+      <span class="lbl">${esc(el.name)}<small>${esc(el.id)} · ${esc(S.templates[el.template]?.label || el.type)} · đã đo ${s.m}/${s.n}</small></span>
+      <span class="val">Mở</span></button></div>`;
     $("#v3-open").onclick = () => go({ view: "element", id });
   };
   if (S.route.pick) { S.v3d.select(S.route.pick); info(S.route.pick); }
@@ -569,11 +608,11 @@ function viewCheck(view) {
   const bad = res.filter((r) => r.ok === false).length, ok = res.filter((r) => r.ok).length;
   const devs = largeDeviations(S.data);
   view.innerHTML = `
-    <div class="row"><span class="grow"><b class="tag-bad">${bad} vượt</b> · <b class="tag-ok">${ok} đạt</b> · ${res.length - bad - ok} chưa đủ số</span></div>
-    <div class="grid2" style="margin:10px 0">
-      <button data-mode="m" aria-pressed="${only}">Chỉ số đo</button>
+    <div class="toolbar"><button data-mode="m" aria-pressed="${only}">Chỉ số đo</button>
       <button data-mode="e" aria-pressed="${!only}">Đo + ước lượng</button></div>
-    ${res.map(resCard).join("")}
+    <p><small><b class="tag-bad">${bad} VƯỢT</b> · <b class="tag-ok">${ok} ĐẠT</b> · ${res.length - bad - ok} chưa đủ số</small></p>
+    <h2>Ràng buộc (${res.length})</h2>
+    <div class="list">${res.map(resCard).join("")}</div>
     <h2>Chênh lớn so với ước lượng (${devs.length})</h2>
     <div class="dims">${devs.map((x) => dimRow(S.dims[x.dim_id])).join("") || `<p class="muted">Không có.</p>`}</div>`;
   view.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { S.route.estimates = b.dataset.mode === "e"; render(); }));
@@ -585,11 +624,11 @@ function viewCheck(view) {
 function viewProgress(view) {
   const pr = progress(S.data);
   const todoP1 = S.data.dimensions.filter((d) => d.priority === "P1" && !d.datum && !MEASURED_STATUS.includes(d.status));
-  view.innerHTML = `${Object.entries(pr).map(([k, v]) => `<div class="card">
-      <div class="row"><b class="grow">${k}</b><span class="count">${v.measured}/${v.total} · ${v.pct}%</span></div>
+  view.innerHTML = `<h2>Tiến độ theo mức ưu tiên</h2><div class="list">${Object.entries(pr).map(([k, v]) => `<div class="card">
+      <div class="row"><span class="pri ${k}">${k}</span><span class="grow">${v.hidden ? `<small>${v.hidden} bị che</small>` : ""}</span>
+        <span class="count">${v.measured}/${v.total} · ${v.pct}%</span></div>
       <div class="prog" aria-hidden="true"><i class="m" style="width:${v.total ? (100 * v.measured) / v.total : 0}%"></i>
-      <i class="h" style="width:${v.total ? (100 * v.hidden) / v.total : 0}%"></i></div>
-      ${v.hidden ? `<small>${v.hidden} bị che</small>` : ""}</div>`).join("")}
+      <i class="h" style="width:${v.total ? (100 * v.hidden) / v.total : 0}%"></i></div></div>`).join("")}</div>
     <h2>P1 chưa đo (${todoP1.length})</h2>
     <div class="dims">${todoP1.map((d) => dimRow(d)).join("") || `<p class="muted">Đã đo hết P1.</p>`}</div>`;
   view.querySelectorAll("[data-dim]").forEach((b) => (b.onclick = () => openSheet(b.dataset.dim)));
@@ -601,16 +640,21 @@ function viewExport(view) {
   const p = S.project;
   const since = p.exported_at ? `Lần xuất gần nhất: ${new Date(p.exported_at).toLocaleString("vi-VN")}` : "Chưa xuất lần nào.";
   view.innerHTML = `
-    <div class="card"><b>${p.dirty ? `Có ${p.changes} thay đổi chưa xuất` : "Không có thay đổi mới"}</b><br><small>${since}</small><br>
-      <small>${countFiles()} · nguồn: ${esc(p.source_file || "")}</small></div>
-    <p><button class="primary" id="btn-zip" style="width:100%">Xuất ZIP</button></p>
-    <p class="muted"><small>ZIP gồm hồ sơ <b>v${p.base_version + 1}_measured.json</b>, ảnh trong <b>photos/</b>,
-      ghi chú vẽ tay trong <b>sketches/</b> (PNG + nét vẽ JSON) và <b>check.json</b>.
-      Trên iPad chọn "Lưu vào Tệp" hoặc AirDrop về máy tính. Dữ liệu vẫn còn trong app sau khi xuất.</small></p>
-    <h2>Công trình khác</h2>
-    <div class="grid2"><button id="btn-home">Danh sách công trình</button><button id="btn-load2">Nạp hồ sơ JSON</button></div>
-    <h2>Xóa khỏi máy</h2>
-    <button class="danger" id="btn-del" style="width:100%">Xóa ${esc(p.code)} khỏi máy</button>`;
+    <h2>Dữ liệu khảo sát</h2>
+    <div class="list">
+      <div class="cell"><span class="lbl">${p.dirty ? `${p.changes} thay đổi chưa xuất` : "Không có thay đổi mới"}<small>${since}</small></span></div>
+      <div class="cell"><span class="lbl">Tệp đính kèm</span><span class="val">${countFiles()}</span></div>
+      <div class="cell"><span class="lbl">Hồ sơ nguồn</span><span class="val">${esc(p.source_file || "")}</span></div>
+    </div>
+    <div style="margin-top:18px"><button class="primary" id="btn-zip" style="width:100%">Xuất gói ZIP</button></div>
+    <p><small>Gói gồm hồ sơ <b>v${p.base_version + 1}_measured.json</b>, ảnh trong <b>photos/</b>,
+      phác thảo trong <b>sketches/</b> (PNG + nét vẽ JSON) và <b>check.json</b>.
+      Chọn "Lưu vào Tệp" hoặc AirDrop về máy tính. Dữ liệu vẫn còn trong app sau khi xuất.</small></p>
+    <h2>Công trình</h2>
+    <div class="list"><button class="cell nav" id="btn-home"><span class="lbl">Danh sách công trình trên máy</span></button>
+      <button class="cell" id="btn-load2"><span class="lbl">Nạp hồ sơ khảo sát (JSON)…</span></button></div>
+    <h2></h2>
+    <div class="list"><button class="cell danger" id="btn-del"><span class="lbl">Xóa ${esc(p.code)} khỏi máy</span></button></div>`;
   $("#btn-zip").onclick = exportZip;
   $("#btn-home").onclick = () => go({ view: "home" });
   $("#btn-load2").onclick = () => $("#file-json").click();

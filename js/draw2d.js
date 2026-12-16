@@ -26,13 +26,13 @@ function dimLine(p1, p2, off, d, at = 0.5) {
   const a = [x1 + nx * off, y1 + ny * off], b = [x2 + nx * off, y2 + ny * off];
   const mx = a[0] + (b[0] - a[0]) * at, my = a[1] + (b[1] - a[1]) * at; // vị trí nhãn dọc đường gióng
   const t = label(d);
-  const w = Math.max(56, t.length * 12 + 18), h = 36;
+  const w = Math.max(50, t.length * 10 + 16), h = 28;
   const ext = off ? `<line class="ext" x1="${x1}" y1="${y1}" x2="${a[0] + nx * 4}" y2="${a[1] + ny * 4}"/>
     <line class="ext" x1="${x2}" y1="${y2}" x2="${b[0] + nx * 4}" y2="${b[1] + ny * 4}"/>` : "";
   return `<g class="${cls(d)}" data-dim="${d.dim_id}" role="button" tabindex="0" aria-label="${d.label}: ${t}">
     ${ext}<line class="dl" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" marker-start="url(#tick)" marker-end="url(#tick)"/>
-    <rect class="tag" x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="8"/>
-    <text x="${mx}" y="${my + 6}" text-anchor="middle">${t}</text></g>`;
+    <rect class="tag" x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}"/>
+    <text x="${mx}" y="${my + 5.5}" text-anchor="middle">${t}</text></g>`;
 }
 
 /** Khung hiển thị: hình vẽ trong 0..W x 0..H, chừa lề cho nhãn kích thước thò ra ngoài. Màn vẽ tay dùng cùng khung. */
@@ -41,7 +41,7 @@ export const VIEWBOX = [-30, -4, W + 60, H + 10];
 function svg(body, title) {
   return `<svg class="draw" viewBox="${VIEWBOX.join(" ")}" xmlns="http://www.w3.org/2000/svg" aria-label="${title}">
     <defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-      <line x1="2" y1="9" x2="8" y2="1" stroke="currentColor" stroke-width="2"/></marker></defs>${body}</svg>`;
+      <line x1="2" y1="9" x2="8" y2="1" stroke="currentColor" stroke-width="1.4"/></marker></defs>${body}</svg>`;
 }
 
 const P = (el, dims, key) => (el.params && el.params[key] ? dims[el.params[key]] : null);

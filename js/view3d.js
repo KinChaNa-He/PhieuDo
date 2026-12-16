@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 
-export const COLORS = { "s-none": "#dcdcdc", "s-part": "#ffc933", "s-all": "#2fb34a", "s-bad": "#e0303a", "s-hidden": "#ff8a00" };
+// Cùng bảng màu trạng thái với app.css (dịu, kiểu màu hệ thống iOS): xám, cam, xanh lá, đỏ, tím
+export const COLORS = { "s-none": "#e5e5ea", "s-part": "#ffb340", "s-all": "#5ac979", "s-bad": "#ff6961", "s-hidden": "#c38fe0" };
 const CONTAINERS = new Set(["building", "room"]);
 
 /** Hệ khảo sát (X, Y, Z lên, mm) -> three.js (Y lên, m): (X, Z, -Y) / 1000 */
@@ -18,7 +19,7 @@ export function mount(container, data, { statusOf, onPick, dark }) {
   renderer.domElement.style.touchAction = "none";
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(dark ? "#000000" : "#ffffff");
+  scene.background = new THREE.Color(dark ? "#1c1c1e" : "#ffffff");
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.2));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-3, 6, 4);
@@ -30,7 +31,7 @@ export function mount(container, data, { statusOf, onPick, dark }) {
   controls.screenSpacePanning = true;
 
   const meshes = [];
-  const edgeColor = dark ? 0xffffff : 0x111111;
+  const edgeColor = dark ? 0xd1d1d6 : 0x3a3a3c;
   for (const el of data.elements) {
     if (!el.box) continue;
     const [x0, y0, z0] = el.box.min, [x1, y1, z1] = el.box.max;
@@ -44,7 +45,7 @@ export function mount(container, data, { statusOf, onPick, dark }) {
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
     mesh.userData = { id: el.id, level: el.level, container: isBox, type: el.type };
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color: edgeColor, transparent: isBox, opacity: isBox ? 0.35 : 1 }));
+      new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: isBox ? 0.3 : 0.7 }));
     mesh.add(edges);
     scene.add(mesh);
     meshes.push(mesh);

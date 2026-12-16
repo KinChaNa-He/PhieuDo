@@ -1,0 +1,3 @@
+﻿Mulish (tên cũ: Muli), font variable trục wght 200-1000.
+Nguồn: github.com/google/fonts, ofl/mulish/Mulish[wght].ttf, sha256 00F1105796291A2F...
+Đã rút gọn bằng fontTools.subset chỉ còn Latin + tiếng Việt (Mulish-vn.ttf). Giấy phép SIL OFL 1.1, xem OFL.txt.

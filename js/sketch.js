@@ -4,18 +4,19 @@
 import { VIEWBOX } from "./draw2d.js";
 
 const [VX, VY, VW, VH] = VIEWBOX, PNG_SCALE = 4; // PNG 1840 x 1240
-const PALETTE = [["#000000", "Đen"], ["#d0021b", "Đỏ"], ["#0047ff", "Xanh"]];
+const PALETTE = [["#000000", "Đen"], ["#ff3b30", "Đỏ"], ["#007aff", "Xanh"]];
 const SIZES = [[2, "Mảnh"], [4, "Vừa"], [8, "Đậm"]];
 
 /** Chuyển SVG mẫu (dùng class CSS của app) thành SVG tự đủ kiểu dáng, để vẽ được lên canvas. */
 export function standaloneSvg(svg) {
+  // Cùng nét mảnh với app.css (bản sáng); ảnh SVG không nạp được font ngoài nên dùng font hệ thống.
   const css = `text{font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
-    .shape{fill:none;stroke:#000;stroke-width:3}.wall{fill:#f2f2f2;stroke:#666;stroke-width:1.5;stroke-dasharray:6 4}
-    .ground{stroke:#000;stroke-width:2;stroke-dasharray:2 4}.diag{stroke:#666;stroke-width:1.5;stroke-dasharray:8 5}
-    .corner{font-weight:800;font-size:18px;fill:#000}.note{font-size:14px;fill:#666}.ext{stroke:#666;stroke-width:1}
-    .dl{stroke:currentColor;stroke-width:2}.dim .tag{fill:#fff;stroke:currentColor;stroke-width:2.5}
-    .dim text{font-size:19px;font-weight:800;fill:currentColor}.st-todo{color:#555}.st-done,.st-datum{color:#0a7d24}
-    .st-hidden{color:#8a5a00}.st-large_dev{color:#b00020}.thin{fill:none;stroke:#000;stroke-width:1.5}`;
+    .shape{fill:none;stroke:#000;stroke-width:1.6}.wall{fill:#ececf0;stroke:#8e8e93;stroke-width:1;stroke-dasharray:5 4}
+    .ground{stroke:#000;stroke-width:1;stroke-dasharray:2 4}.diag{stroke:#8e8e93;stroke-width:1;stroke-dasharray:7 5}
+    .corner{font-weight:700;font-size:15px;fill:#000}.note{font-size:12px;fill:#8e8e93}.ext{stroke:#8e8e93;stroke-width:.75}
+    .dl{stroke:currentColor;stroke-width:1.1}.dim .tag{fill:#fff;stroke:currentColor;stroke-width:1}
+    .dim text{font-size:16px;font-weight:600;fill:currentColor}.st-todo,.st-none{color:#8e8e93}.st-done,.st-datum{color:#248a3d}
+    .st-hidden{color:#8944ab}.st-large_dev{color:#d70015}.thin{fill:none;stroke:#000;stroke-width:1}`;
   return svg.replace(/<svg([^>]*)>/, `<svg$1 width="${VW * PNG_SCALE}" height="${VH * PNG_SCALE}"><style>${css}</style>`);
 }
 
